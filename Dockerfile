@@ -1,4 +1,4 @@
-FROM node:18-alpine
+FROM node:24-alpine
 
 # Create app directory
 WORKDIR /usr/src/app
@@ -8,9 +8,7 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S roon -u 1001 -G nodejs
 
 # Install app dependencies
-# A wildcard is used to ensure both package.json AND package-lock.json are copied
-# where available (npm@5+)
-COPY package*.json ./
+COPY package.json package-lock.json ./
 
 # Copy patches directory BEFORE npm install so postinstall can apply patches
 # This ensures the node-roon-api WebSocket fix is applied during Docker build
@@ -18,7 +16,7 @@ COPY patches/ ./patches/
 
 # Install production dependencies only
 # The postinstall script will automatically apply patches from patches/
-RUN npm install --only=production && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Bundle app source (exclude test files and coverage)
 COPY --chown=roon:nodejs app.js ./
