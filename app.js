@@ -33,7 +33,7 @@ function start() {
     var roon = new RoonApi({
         extension_id: "org.pruessmann.roon.denon",
         display_name: "Denon/Marantz AVR",
-        display_version: "2026.06.12",
+      display_version: "2026.12.4",
         publisher: "Doc Bobo",
         email: "docbobo@pm.me",
         website: "https://github.com/docbobo/roon-extension-denon",
