@@ -11,7 +11,8 @@ var debug = require("debug")("roon-extension-denon"),
     RoonApiVolumeControl = require("node-roon-api-volume-control"),
     RoonApiSourceControl = require("node-roon-api-source-control"),
     AudysseyControl = require("./src/audyssey-control"),
-    ConfigStore = require("./src/config-store");
+    ConfigStore = require("./src/config-store"),
+    ZoneFunctions = require("./src/zone-functions");
 
 function start() {
     var config_store = new ConfigStore(__dirname);
@@ -498,7 +499,7 @@ function start() {
         // Hostname cleared → no receiver, both controls must go.
         // Switched to Zone 2 → no volume API on the wire, drop volume control.
         // Source cleared → drop source control.
-        const dropVolume = !host || mysettings.zone !== "main";
+        const dropVolume = !host || !zone_functions().isVolumeControlSupported();
         const dropSource = !host || !mysettings.setsource;
 
         if (dropVolume && denon.volume_control) {
@@ -676,7 +677,7 @@ function start() {
                 );
 
                 if (old_power_value != denon.source_state.Power) {
-                    let stat = check_status(
+                    let stat = zone_functions().checkStatus(
                         denon.source_state.Power,
                         denon.source_state.Input,
                     );
@@ -734,7 +735,7 @@ function start() {
                 );
 
                 if (old_Input != denon.source_state.Input) {
-                    let stat = check_status(
+                    let stat = zone_functions().checkStatus(
                         denon.source_state.Power,
                         denon.source_state.Input,
                     );
@@ -870,7 +871,7 @@ function start() {
                     );
 
                     if (old_power_value != denon.source_state.Power) {
-                        let stat = check_status(
+                        let stat = zone_functions().checkStatus(
                             denon.source_state.Power,
                             denon.source_state.Input,
                         );
@@ -962,7 +963,7 @@ function start() {
                 debug("Audyssey control initialized");
 
                 // Only create volume control for Main Zone
-                if (mysettings.zone === "main") {
+                if (zone_functions().isVolumeControlSupported()) {
                     debug(
                         "LIFECYCLE: Creating volume control for Main Zone (if not exists)",
                     );
@@ -1101,81 +1102,17 @@ function start() {
             .then(() => debug("Audyssey: All settings applied successfully"));
     }
 
-    function check_status(power, input) {
-        let stat = "";
-        if (power == "ON") {
-            if (input == mysettings.setsource) {
-                stat = "selected";
-            } else {
-                // Bug #10 fix: Use "deselected" when power is ON but wrong input
-                // "standby" means device is OFF, "deselected" means device is ON but not active
-                stat = "deselected";
-            }
-        } else {
-            stat = "standby";
-        }
-        debug(
-            "check_status: power=%s, input=%s, configured_source=%s => status=%s",
-            power,
-            input,
-            mysettings.setsource,
-            stat,
-        );
-        return stat;
-    }
-
-    // Zone-specific helper functions
-    function getPowerForZone() {
-        if (mysettings.zone === "zone2") {
-            return denon.client.getZone2().then((status) => {
-                return status === Denon.Options.Zone2Options.On ? "ON" : "STANDBY";
-            });
-        } else {
-            return denon.client.getPower();
-        }
-    }
-
-    function setPowerForZone(powerState) {
-        if (mysettings.zone === "zone2") {
-            const zone2State =
-                powerState === "ON"
-                    ? Denon.Options.Zone2Options.On
-                    : Denon.Options.Zone2Options.Off;
-            return denon.client.setZone2(zone2State);
-        } else {
-            return denon.client.setPower(powerState);
-        }
-    }
-
-    function setPowerBothZones(powerState) {
-        debug("setPowerBothZones: powerState=%s", powerState);
-
-        if (mysettings.powerOffBothZones && powerState === "STANDBY") {
-            // Turn off both zones when powering off
-            const mainZonePromise = denon.client.setPower("STANDBY");
-            const zone2Promise = denon.client.setZone2(
-                Denon.Options.Zone2Options.Off,
-            );
-
-            return Promise.all([mainZonePromise, zone2Promise])
-                .then(() => {
-                    debug("Both zones powered off successfully");
-                })
-                .catch((error) => {
-                    debug("Error powering off both zones: %O", error);
-                    throw error;
-                });
-        } else {
-            // Use zone-specific power control
-            return setPowerForZone(powerState);
-        }
+    function zone_functions() {
+        // Controls can survive a settings change or reconnect. Resolve the
+        // current settings and client for each operation, not per device.
+        return new ZoneFunctions(denon.client, mysettings);
     }
 
     function create_volume_control(denon) {
         debug("create_volume_control: volume_control=%o", denon.volume_control);
         if (!denon.volume_control) {
             denon.volume_state = {
-                display_name: mysettings.zone === "zone2" ? "Zone 2" : "Main Zone",
+                display_name: zone_functions().getDisplayName(),
                 volume_type: "db",
                 volume_min: -79.5,
                 volume_step: 0.5,
@@ -1288,7 +1225,7 @@ function start() {
         if (!denon.source_control) {
             debug("create_source_control: Initializing new source_state object");
             denon.source_state = {
-                display_name: mysettings.zone === "zone2" ? "Zone 2" : "Main Zone",
+                display_name: zone_functions().getDisplayName(),
                 supports_standby: true,
                 status: "",
                 Power: "",
@@ -1320,7 +1257,7 @@ function start() {
 
                     // Start the power-on sequence if needed
                     const powerOnPromise = powerWasStandby
-                        ? setPowerForZone("ON").then(() => {
+                        ? zone_functions().setPowerForZone("ON").then(() => {
                               debug(
                                   "convenience_switch: Power turned on, waiting 12 seconds for receiver to be ready",
                               );
@@ -1410,7 +1347,7 @@ function start() {
                         "standby: CALLED - getting current power state for zone=%s",
                         mysettings.zone,
                     );
-                    getPowerForZone().then((val) => {
+                    zone_functions().getPowerForZone().then((val) => {
                         const newPowerState = val === "STANDBY" ? "ON" : "STANDBY";
                         debug(
                             "standby: Current power=%s, toggling to %s (powerOffBothZones=%s)",
@@ -1418,7 +1355,7 @@ function start() {
                             newPowerState,
                             mysettings.powerOffBothZones,
                         );
-                        setPowerBothZones(newPowerState)
+                        zone_functions().setPowerBothZones(newPowerState)
                             .then(() => {
                                 debug("standby: Power state changed successfully");
                                 req.send_complete("Success");
@@ -1436,7 +1373,7 @@ function start() {
         }
 
         debug("create_source_control: Querying current power state from receiver");
-        let result = getPowerForZone()
+        let result = zone_functions().getPowerForZone()
             .then((val) => {
                 denon.source_state.Power = val;
                 debug(
@@ -1451,7 +1388,7 @@ function start() {
                     "create_source_control: Input retrieved: %s",
                     denon.source_state.Input,
                 );
-                denon.source_state.status = check_status(
+                denon.source_state.status = zone_functions().checkStatus(
                     denon.source_state.Power,
                     denon.source_state.Input,
                 );
@@ -1516,7 +1453,7 @@ function start() {
             "CONNECTION HEALTH: roon_connected=%s, controls=%d/%d, denon_client=%s, disconnect_count=%d, pair_count=%d",
             roon_connection.connected,
             controls_registered,
-            should_have_controls ? (mysettings.zone === "main" ? 2 : 1) : 0,
+            should_have_controls ? (zone_functions().isVolumeControlSupported() ? 2 : 1) : 0,
             denon.client ? "connected" : "not connected",
             roon_connection.disconnect_count,
             roon_connection.pair_count,
