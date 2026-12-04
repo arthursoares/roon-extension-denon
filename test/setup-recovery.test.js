@@ -1,178 +1,141 @@
 "use strict";
 
-const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
+const path = require("node:path");
+const { mockApp } = require("./fixtures/app");
 
-// These tests mirror the lifecycle/teardown logic in app.js (which isn't directly
-// importable because requiring it would kick off a real Roon connection on module
-// load). The convention in this repo — see test/connection-lifecycle.test.js — is
-// to replicate the relevant snippets inline and assert on observable behavior.
-
-describe('Stale control teardown on settings change', () => {
-    let denon;
-    let mysettings;
-
-    function destroy_stale_controls(host) {
-        const dropVolume = !host || mysettings.zone !== "main";
-        const dropSource = !host || !mysettings.setsource;
-
-        if (dropVolume && denon.volume_control) {
-            denon.volume_control.destroy();
-            delete denon.volume_control;
-            delete denon.volume_state;
-        }
-        if (dropSource && denon.source_control) {
-            denon.source_control.destroy();
-            delete denon.source_control;
-            delete denon.source_state;
-        }
-    }
-
-    beforeEach(() => {
-        denon = {
-            volume_control: { destroy: jest.fn() },
-            source_control: { destroy: jest.fn() },
-            volume_state: {},
-            source_state: {},
-        };
-        mysettings = { hostname: '192.0.2.1', zone: 'main', setsource: 'CD' };
-    });
-
-    test('hostname cleared destroys both controls', () => {
-        const vol = denon.volume_control;
-        const src = denon.source_control;
-
-        destroy_stale_controls('');
-
-        expect(vol.destroy).toHaveBeenCalledTimes(1);
-        expect(src.destroy).toHaveBeenCalledTimes(1);
-        expect(denon.volume_control).toBeUndefined();
-        expect(denon.source_control).toBeUndefined();
-    });
-
-    test('switching to zone2 destroys volume control but keeps source control', () => {
-        const vol = denon.volume_control;
-        const src = denon.source_control;
-        mysettings.zone = 'zone2';
-
-        destroy_stale_controls(mysettings.hostname);
-
-        expect(vol.destroy).toHaveBeenCalledTimes(1);
-        expect(src.destroy).not.toHaveBeenCalled();
-        expect(denon.volume_control).toBeUndefined();
-        expect(denon.source_control).toBe(src);
-    });
-
-    test('clearing setsource destroys source control but keeps volume control', () => {
-        const vol = denon.volume_control;
-        const src = denon.source_control;
-        mysettings.setsource = '';
-
-        destroy_stale_controls(mysettings.hostname);
-
-        expect(vol.destroy).not.toHaveBeenCalled();
-        expect(src.destroy).toHaveBeenCalledTimes(1);
-        expect(denon.volume_control).toBe(vol);
-        expect(denon.source_control).toBeUndefined();
-    });
-
-    test('no-op when controls already match the new settings', () => {
-        const vol = denon.volume_control;
-        const src = denon.source_control;
-
-        destroy_stale_controls(mysettings.hostname);
-
-        expect(vol.destroy).not.toHaveBeenCalled();
-        expect(src.destroy).not.toHaveBeenCalled();
-    });
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => {
+    jest.restoreAllMocks();
+    jest.clearAllTimers();
+    jest.useRealTimers();
 });
 
-describe('Reconnect timer is cancellable', () => {
-    let denon;
+test("importing app does not load config, construct clients, or start timers", () => {
+    const { app, ConfigStore, RoonApi, DenonClient, roon } = mockApp();
 
-    beforeEach(() => {
-        denon = { reconnectTimer: null };
-    });
+    expect(typeof app.start).toBe("function");
+    expect(ConfigStore).not.toHaveBeenCalled();
+    expect(RoonApi).not.toHaveBeenCalled();
+    expect(DenonClient).not.toHaveBeenCalled();
+    expect(roon.start_discovery).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+});
 
-    afterEach(() => {
-        if (denon.reconnectTimer) clearTimeout(denon.reconnectTimer);
-    });
-
-    test('a fresh setup_denon_connection cancels a pending reconnect timer', () => {
-        // Simulate the close handler scheduling a delayed reconnect
-        denon.reconnectTimer = setTimeout(() => {
-            throw new Error('stale reconnect should have been cancelled');
-        }, 10);
-
-        // Simulate the top of setup_denon_connection running before the timer fires
-        if (denon.reconnectTimer) {
-            clearTimeout(denon.reconnectTimer);
-            denon.reconnectTimer = null;
-        }
-
-        expect(denon.reconnectTimer).toBeNull();
-        // Wait past the original 10ms — if the cleared timer fired, the throw above would surface
-        return new Promise((resolve) => setTimeout(resolve, 30));
-    });
-
-    test('the reconnect timer self-clears its own handle when it fires', () => {
-        return new Promise((resolve) => {
-            denon.reconnectTimer = setTimeout(() => {
-                denon.reconnectTimer = null;
-                resolve();
-            }, 5);
-        }).then(() => {
-            expect(denon.reconnectTimer).toBeNull();
+test("start registers services, starts receiver setup and watchdog, then starts discovery", async () => {
+    const { app, settings, ConfigStore, store, RoonApi, roon, settingsService,
+        status, volume, source, DenonClient, receivers } = mockApp();
+    const setIntervalSpy = jest.spyOn(global, "setInterval");
+    roon.start_discovery.mockImplementation(() => {
+        expect(roon.init_services).toHaveBeenCalledWith({
+            provided_services: [status, settingsService, volume, source],
         });
+        expect(roon.init_services.mock.invocationCallOrder[0])
+            .toBeLessThan(DenonClient.mock.invocationCallOrder[0]);
+        expect(DenonClient).toHaveBeenCalledWith(settings.hostname);
+        expect(receivers[0].connect).toHaveBeenCalledTimes(1);
+        expect(receivers[0].connect.mock.invocationCallOrder[0])
+            .toBeLessThan(setIntervalSpy.mock.invocationCallOrder[1]);
+        expect(jest.getTimerCount()).toBe(2); // receiver keepalive and Roon watchdog
     });
+
+    app.start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(roon.start_discovery).toHaveBeenCalledTimes(1);
+    expect(ConfigStore).toHaveBeenCalledWith(path.resolve(__dirname, ".."));
+    expect(store.load.mock.calls).toEqual([["roonstate"], ["settings"]]);
+    const { get_persisted_state, set_persisted_state } = RoonApi.mock.calls[0][0];
+    expect(get_persisted_state()).toEqual({});
+    const pairedState = { tokens: { core: "test-token" } };
+    set_persisted_state(pairedState);
+    expect(store.save).toHaveBeenCalledWith("roonstate", pairedState);
+    expect(volume.new_device).toHaveBeenCalledTimes(1);
+    expect(source.new_device).toHaveBeenCalledTimes(1);
+    expect(status.set_status).toHaveBeenLastCalledWith("Connected to receiver", false);
 });
 
-describe('Setup-failure recovery teardown', () => {
-    test('a getVolume timeout during setup tears down client and schedules retry', () => {
-        // Mirrors the .catch path in connect() in app.js after the fix
-        const denon = {
-            client: {
-                socket: { destroy: jest.fn(), removeAllListeners: jest.fn(), destroyed: false },
-                removeAllListeners: jest.fn(),
-                disconnect: jest.fn(),
-            },
-            keepalive: setInterval(() => {}, 60000),
-            audyssey: { cleanup: jest.fn() },
-            reconnectTimer: null,
-            intentionalClose: false,
-        };
-        const mysettings = { hostname: '192.0.2.1' };
+test("receiver standby is delivered to the registered Roon source control", async () => {
+    const { app, source, receivers } = mockApp();
+    app.start();
+    await jest.advanceTimersByTimeAsync(0);
+    const device = source.new_device.mock.calls[0][0];
+    const control = source.new_device.mock.results[0].value;
+    expect(device.state.status).toBe("selected");
 
-        // Simulate the catch body
-        if (denon.keepalive) {
-            clearInterval(denon.keepalive);
-            denon.keepalive = null;
-        }
-        if (denon.audyssey) {
-            denon.audyssey.cleanup();
-            delete denon.audyssey;
-        }
-        if (denon.client) {
-            denon.intentionalClose = true;
-            if (denon.client.socket && !denon.client.socket.destroyed) {
-                denon.client.socket.destroy();
-            }
-            denon.client.removeAllListeners();
-            denon.client.socket.removeAllListeners();
-            denon.client.disconnect();
-            delete denon.client;
-        }
-        if (mysettings.hostname && !denon.reconnectTimer) {
-            denon.reconnectTimer = setTimeout(() => {
-                denon.reconnectTimer = null;
-            }, 5000);
-        }
+    receivers[0].emit("powerChanged", "STANDBY");
 
-        expect(denon.keepalive).toBeNull();
-        expect(denon.audyssey).toBeUndefined();
-        expect(denon.client).toBeUndefined();
-        expect(denon.intentionalClose).toBe(true);
-        expect(denon.reconnectTimer).not.toBeNull();
+    expect(control.update_state).toHaveBeenCalledWith({ status: "standby" });
+});
 
-        clearTimeout(denon.reconnectTimer);
+test("unexpected receiver close recreates the client after one second", async () => {
+    const { app, settings, status, DenonClient, receivers } = mockApp();
+    app.start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    receivers[0].socket.destroy();
+    await jest.advanceTimersByTimeAsync(0); // deliver the asynchronous close
+    expect(status.set_status).toHaveBeenLastCalledWith(
+        "Connection closed by receiver. Reconnecting...", true,
+    );
+    await jest.advanceTimersByTimeAsync(999);
+    expect(DenonClient).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+
+    expect(DenonClient).toHaveBeenCalledTimes(2);
+    expect(DenonClient).toHaveBeenLastCalledWith(settings.hostname);
+    expect(status.set_status).toHaveBeenLastCalledWith("Connected to receiver", false);
+});
+
+test("setup query failure tears down the client and retries after five seconds", async () => {
+    const { app, audyssey, status, DenonClient, receivers } = mockApp({
+        configureReceiver(client, index) {
+            if (index === 0) client.getVolume.mockRejectedValue(new Error("volume timeout"));
+        },
     });
+    app.start();
+    await jest.advanceTimersByTimeAsync(1); // allow the destroyed socket's close to run
+
+    const failed = receivers[0];
+    expect(status.set_status).toHaveBeenLastCalledWith(
+        "Could not connect receiver: Error: volume timeout", true,
+    );
+    expect(audyssey.cleanup).toHaveBeenCalledTimes(1);
+    expect(failed.socket.destroy).toHaveBeenCalled();
+    expect(failed.disconnect).toHaveBeenCalledTimes(1);
+    expect(failed.listenerCount("close")).toBe(0);
+    expect(failed.socket.listenerCount("close")).toBe(0);
+    expect(jest.getTimerCount()).toBe(2); // retry and watchdog, no keepalive
+
+    await jest.advanceTimersByTimeAsync(4998);
+    expect(DenonClient).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(DenonClient).toHaveBeenCalledTimes(2);
+    expect(status.set_status).toHaveBeenLastCalledWith("Connected to receiver", false);
+});
+
+test("clearing hostname through settings cancels a close retry and removes stale controls", async () => {
+    const { app, settings, store, settingsService, status, volume, source,
+        DenonClient, receivers } = mockApp();
+    app.start();
+    await jest.advanceTimersByTimeAsync(0);
+    receivers[0].socket.destroy();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(status.set_status).toHaveBeenLastCalledWith(
+        "Connection closed by receiver. Reconnecting...", true,
+    );
+
+    const request = { send_complete: jest.fn() };
+    settingsService.save_settings(request, false, {
+        values: { ...settings, hostname: "" },
+    });
+    await jest.advanceTimersByTimeAsync(1);
+
+    expect(request.send_complete).toHaveBeenCalledWith("Success", expect.anything());
+    expect(store.save).toHaveBeenCalledWith("settings", expect.objectContaining({ hostname: "" }));
+    expect(volume.new_device.mock.results[0].value.destroy).toHaveBeenCalledTimes(1);
+    expect(source.new_device.mock.results[0].value.destroy).toHaveBeenCalledTimes(1);
+    expect(status.set_status).toHaveBeenLastCalledWith("Not configured, please check settings.", true);
+    expect(jest.getTimerCount()).toBe(1); // watchdog only
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(DenonClient).toHaveBeenCalledTimes(1);
 });
