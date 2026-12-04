@@ -1,6 +1,6 @@
 "use strict";
 
-const debug = require("debug")("roon-extension-denon:zone");
+const debug = require("debug")("roon-extension-denon");
 const Denon = require("../lib/denon-client");
 
 /**
@@ -71,12 +71,13 @@ class ZoneFunctions {
      * Check status based on power and input state
      * @param {string} power - Power state ("ON" or "STANDBY")
      * @param {string} input - Current input
-     * @returns {string} Status ("selected" or "standby")
+     * @returns {string} Status ("selected", "deselected", or "standby")
      */
     checkStatus(power, input) {
         let stat = "";
-        if (power === "ON") {
-            if (input === this.settings.setsource) {
+        // Preserve the app's loose comparisons against receiver and saved values.
+        if (power == "ON") {
+            if (input == this.settings.setsource) {
                 stat = "selected";
             } else {
                 stat = "deselected";
@@ -84,7 +85,13 @@ class ZoneFunctions {
         } else {
             stat = "standby";
         }
-        debug("Receiver Status: %s", stat);
+        debug(
+            "check_status: power=%s, input=%s, configured_source=%s => status=%s",
+            power,
+            input,
+            this.settings.setsource,
+            stat,
+        );
         return stat;
     }
 
