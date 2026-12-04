@@ -4,7 +4,7 @@
 set -e
 
 # Clean up test container on exit (success or failure)
-trap 'docker stop roon-extension-test 2>/dev/null; docker rm roon-extension-test 2>/dev/null' EXIT
+trap 'docker stop roon-extension-test >/dev/null 2>&1 || true; docker rm roon-extension-test >/dev/null 2>&1 || true' EXIT
 
 echo "🐳 Testing Docker build and functionality..."
 
@@ -55,10 +55,5 @@ fi
 # Show logs
 echo "📋 Container logs:"
 docker logs roon-extension-test
-
-# Cleanup
-echo "🧹 Cleaning up test container..."
-docker stop roon-extension-test
-docker rm roon-extension-test
 
 echo "✅ Docker build test completed successfully!"
