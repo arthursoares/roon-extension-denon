@@ -11,9 +11,7 @@ var debug = require("debug")("roon-extension-denon"),
     RoonApiVolumeControl = require("node-roon-api-volume-control"),
     RoonApiSourceControl = require("node-roon-api-source-control"),
     AudysseyControl = require("./src/audyssey-control"),
-    ConfigStore = require("./src/config-store"),
-    fetch = require("node-fetch"),
-    parse = require("fast-xml-parser");
+    ConfigStore = require("./src/config-store");
 
 var config_store = new ConfigStore(__dirname);
 
