@@ -1,0 +1,30 @@
+{
+    "version": 1,
+    "receivers": [
+        {
+            "id": "lounge",
+            "host": "lounge-avr.local",
+            "transport": "telnet",
+            "audyssey": true,
+            "zones": [
+                {
+                    "zone": "main",
+                    "name": "Lounge",
+                    "input": "MPLAY",
+                    "maxDb": -15,
+                    "startupDb": -40,
+                    "restore": true,
+                    "profile": { "dynamicEQ": true, "referenceLevel": 5, "dynamicVolume": "OFF" }
+                },
+                { "zone": "zone2", "name": "Patio" }
+            ]
+        },
+        {
+            "id": "office",
+            "host": "office-avr.local",
+            "transport": "http",
+            "inputs": ["TV", "CD"],
+            "zones": [{ "zone": "main", "name": "Office", "input": "CD", "maxDb": -20 }]
+        }
+    ]
+}
