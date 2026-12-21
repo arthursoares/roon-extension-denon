@@ -9,16 +9,13 @@ on:
         description: Published release tag (e.g. v2026.12.21)
         required: true
         type: string
-  # One-time backfill for the release that predates this workflow.
-  push:
-    branches: [ci/publish-ghcr]
 
 permissions:
   contents: read
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
-  TAG: ${{ github.event.release.tag_name || inputs.tag || 'v2026.12.21' }}
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
   verify:
@@ -50,9 +47,6 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == release ]]; then
             test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           fi
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test "$(git rev-parse HEAD)" = f664a1bfdc402e64de5d60d04b9ad1353d83d82e
-          fi
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -66,7 +60,9 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     # Serialize the latest-release check and promotion across all versions.
-    concurrency: ghcr-publish
+    concurrency:
+      group: ghcr-publish
+      queue: max
     permissions:
       contents: read
       packages: write
