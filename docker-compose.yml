@@ -1,58 +1,14 @@
-version: '3.8'
-
+# Modified for the TypeScript fork: build locally and isolate receiver state.
+name: roon-extension-denon-marantz
 services:
-  roon-extension-denon:
-    image: ghcr.io/arthursoares/roon-extension-denon:latest
-    container_name: roon-denon-extension
-    restart: unless-stopped
-    
-    # Network configuration
-    network_mode: host  # Required for Roon discovery to work properly
-    
-    # Optional: Mount volume for persistent configuration
-    volumes:
-      - ./data:/usr/src/app/data
-    
-    # Environment variables (optional)
+  avr:
+    build: .
+    command: ["--live"]
+    network_mode: host
     environment:
-      - NODE_ENV=production
-      - DEBUG=roon-extension-denon*  # Enable debug logging (excludes raw receiver data)
-      # - DEBUG=roon-extension-denon*,roon-extension-denon:data  # Include raw receiver data
-      # Pin discovery to the Roon Core's LAN IP. Required when the core is
-      # reachable over multiple networks (e.g. LAN + ZeroTier/Tailscale):
-      # Roon scopes the extension identity by host address, so a flapping
-      # connection path breaks the zone's volume/source control bindings.
-      # - ROON_CORE_IP=192.168.0.108
-
-    # Health check
-    healthcheck:
-      test: ["CMD", "pgrep", "-f", "node app.js"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-
-  # Alternative configuration using bridge network
-  # Use this if you want to isolate the container but may have discovery issues
-  roon-extension-denon-bridge:
-    image: ghcr.io/arthursoares/roon-extension-denon:latest
-    container_name: roon-denon-extension-bridge
-    restart: unless-stopped
-    profiles:
-      - bridge  # Use with: docker-compose --profile bridge up
-    
-    # Bridge network with port mapping (if needed)
-    # ports:
-    #   - "3000:3000"  # Uncomment if the extension exposes a port
-    
+      ROON_CORE_IP: ${ROON_CORE_IP:-}
     volumes:
-      - ./data:/usr/src/app/data
-    
-    environment:
-      - NODE_ENV=production
-      # - DEBUG=roon-extension-denon*
-    
-    # DNS configuration for better network discovery
-    dns:
-      - 8.8.8.8
-      - 8.8.4.4
+      - state:/app/data
+    restart: unless-stopped
+volumes:
+  state:

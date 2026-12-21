@@ -1,0 +1,24 @@
+Denon & Marantz AVR Control for Roon
+https://github.com/arthursoares/roon-extension-denon
+
+Original Roon extension for Denon and Marantz by Boris Prüßmann (Doc Bobo)
+Copyright 2017 Boris Prüßmann
+https://github.com/docbobo/roon-extension-denon
+
+This is a modified fork via https://github.com/jcharr1/roon-extension-denon.
+Arthur Soares maintains this version. It replaces the receiver runtime,
+changes the Roon identity, settings and storage, and updates the build,
+tests and documentation. See LICENSE for the Apache License, Version 2.0.
+
+The Roon API and its settings, status, source control and volume control
+packages are by Roon Labs, LLC (Apache License, Version 2.0). This fork
+modifies node-roon-api for discovery, reconnection and diagnostics. The
+packages retain their own licenses. Other dependencies remain subject to
+their respective licenses.
+
+Earlier versions included a modified copy of node-denon-client v0.2.4 by
+Lukas Möller (GNU GPL version 3). The client implementation is no longer
+included. The historical license in the source repository applies to that
+client; this notice does not relicense it.
+
+Names identify compatible products and upstream work, not endorsements.

@@ -1,45 +1,23 @@
-FROM node:24-alpine
-
-# Create app directory
-WORKDIR /usr/src/app
-
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S roon -u 1001 -G nodejs
-
-# Install app dependencies
+# Modified for the TypeScript fork: compile separately and ship the notices.
+FROM node:24-alpine AS deps
+WORKDIR /app
 COPY package.json package-lock.json ./
-
-# Copy patches directory BEFORE npm install so postinstall can apply patches
-# This ensures the node-roon-api WebSocket fix is applied during Docker build
 COPY patches/ ./patches/
+RUN npm ci --no-fund --no-audit
 
-# Install production dependencies only
-# The postinstall script will automatically apply patches from patches/
-RUN npm ci --omit=dev && npm cache clean --force
+FROM deps AS build
+COPY tsconfig.json ./
+COPY src/ ./src/
+RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
-# Bundle app source (exclude test files and coverage)
-COPY --chown=roon:nodejs app.js ./
-COPY --chown=roon:nodejs src/ ./src/
-COPY --chown=roon:nodejs lib/ ./lib/
-
-# Create data directory and symlink config.json to persistent volume
-# This ensures Roon API saves settings to the mounted volume
-RUN mkdir -p /usr/src/app/data && \
-    ln -sf /usr/src/app/data/config.json /usr/src/app/config.json && \
-    chown -R roon:nodejs /usr/src/app/data
-
-# Switch to non-root user
-USER roon
-
-# Create volume for persistent data (contains config.json via symlink)
-VOLUME ["/usr/src/app/data"]
-
-# Expose port if needed (Roon extensions typically don't need exposed ports)
-# EXPOSE 3000
-
-# Health check to ensure the extension is running
-HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD pgrep -f "node app.js" > /dev/null || exit 1
-
-CMD [ "node", "app.js" ]
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production ROON_AVR_DATA=/app/data/denon-marantz
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY package.json LICENSE NOTICE ./
+RUN mkdir -p /app/data/denon-marantz && chown -R node:node /app/data
+USER node
+HEALTHCHECK --interval=20s --timeout=5s --retries=3 CMD ["node","dist/main.js","--status"]
+ENTRYPOINT ["node","dist/main.js"]
+CMD ["--demo"]

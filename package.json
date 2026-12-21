@@ -1,36 +1,47 @@
 {
-  "name": "roon-extension-denon",
-  "version": "2026.12.4",
-  "description": "Volume Control extension to control Denon/Marantz AV receivers via network.",
-  "main": "app.js",
-  "author": "Doc Bobo <boris@pruessmann.org> (https://blog.pruessmann.org/)",
+  "name": "roon-extension-denon-marantz",
+  "description": "Modified fork of Doc Bobo's Roon extension for Denon and Marantz AV receivers.",
+  "author": "Arthur Soares",
+  "contributors": ["Boris Prüßmann (Doc Bobo)"],
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "dist/main.js",
   "license": "Apache-2.0",
   "dependencies": {
-    "bluebird": "^3.3.4",
-    "debug": "^3.1.0",
-    "lodash": "^4.9.0",
-    "node-roon-api": "github:roonlabs/node-roon-api#51258392f8bfae3fe218740dda5bc049a822872e",
-    "node-roon-api-settings": "github:roonlabs/node-roon-api-settings#67cd8ca156c5bcd01ea63833ceaaec6d6a79654d",
-    "node-roon-api-source-control": "github:roonlabs/node-roon-api-source-control#fab2ba33f2c9249a8c9e69b6dcccfc8f333ab12e",
-    "node-roon-api-status": "github:roonlabs/node-roon-api-status#504c918d6da267e03fbb4337befa71ca3d3c7526",
-    "node-roon-api-volume-control": "github:roonlabs/node-roon-api-volume-control#56315d95344c9e0dc98c07c30a2de08727437b1e",
-    "patch-package": "^8.0.1"
+    "fast-xml-parser": "^5.5.0",
+    "node-roon-api": "https://codeload.github.com/roonlabs/node-roon-api/tar.gz/51258392f8bfae3fe218740dda5bc049a822872e",
+    "node-roon-api-settings": "https://codeload.github.com/roonlabs/node-roon-api-settings/tar.gz/67cd8ca156c5bcd01ea63833ceaaec6d6a79654d",
+    "node-roon-api-source-control": "https://codeload.github.com/roonlabs/node-roon-api-source-control/tar.gz/fab2ba33f2c9249a8c9e69b6dcccfc8f333ab12e",
+    "node-roon-api-status": "https://codeload.github.com/roonlabs/node-roon-api-status/tar.gz/504c918d6da267e03fbb4337befa71ca3d3c7526",
+    "node-roon-api-volume-control": "https://codeload.github.com/roonlabs/node-roon-api-volume-control/tar.gz/56315d95344c9e0dc98c07c30a2de08727437b1e",
+    "patch-package": "^8.0.1",
+    "zod": "^4.6.7"
   },
   "scripts": {
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "soak": "npm run build && node scripts/soak.js",
+    "test": "npm run build && jest --runInBand",
+    "test:watch": "npm run build && jest --watch",
+    "test:coverage": "npm test -- --coverage",
     "postinstall": "patch-package"
   },
   "devDependencies": {
     "@jest/globals": "^29.7.0",
-    "jest": "^29.7.0"
+    "@types/node": "^24.0.0",
+    "jest": "^29.7.0",
+    "typescript": "~5.9.3"
   },
   "jest": {
     "testEnvironment": "node",
+    "testMatch": [
+      "<rootDir>/test/avr/**/*.test.js"
+    ],
     "collectCoverageFrom": [
-      "src/**/*.js",
-      "*.js",
+      "dist/**/*.js",
       "!node_modules/**",
       "!test/**"
     ],

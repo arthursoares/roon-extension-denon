@@ -1,3 +1,12 @@
+# Modified for the TypeScript fork: exclude local settings, state and builds.
 config.json
+.env
 node_modules
 coverage/
+dist/
+data/
+.slim/deepwork/
+# BEGIN oh-my-opencode-slim worktrees
+.slim/worktrees/
+.slim/worktrees.json
+# END oh-my-opencode-slim worktrees

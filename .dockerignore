@@ -1,40 +1,12 @@
-# Dependencies
-node_modules
-npm-debug.log*
-
-# Testing
-test/
-coverage/
-*.test.js
-*.spec.js
-
-# Development
-.git
-.gitignore
-.github/
-README.md
-
-# Environment
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
-logs
-*.log
-
-# Build artifacts
-dist/
-build/
+# Modified for the TypeScript fork: include only build inputs and notices.
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!LICENSE
+!NOTICE
+!patches/
+!patches/*.patch
+!src/
+!src/*.ts

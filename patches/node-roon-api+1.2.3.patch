@@ -2,7 +2,10 @@ diff --git a/node_modules/node-roon-api/lib.js b/node_modules/node-roon-api/lib.
 index c8a8062..7244d45 100644
 --- a/node_modules/node-roon-api/lib.js
 +++ b/node_modules/node-roon-api/lib.js
-@@ -135,6 +135,17 @@ function RoonApi(o) {
+@@ -1,1 +1,2 @@
++// Modified by the Denon & Marantz AVR Control fork: filter Roon Server discovery replies.
+ "use strict";
+@@ -135,6 +136,17 @@ function RoonApi(o) {
                  this._sood.on('message', msg => {
                      //this.logger.log(msg);
                      if (msg.props.service_id === "00720724-5143-4a9b-abac-0e50cba674bb" && msg.props.unique_id) {
@@ -20,11 +23,29 @@ index c8a8062..7244d45 100644
                          if (this._sood_conns[msg.props.unique_id]) {
                              return;
                          }
+diff --git a/node_modules/node-roon-api/sood.js b/node_modules/node-roon-api/sood.js
+--- a/node_modules/node-roon-api/sood.js
++++ b/node_modules/node-roon-api/sood.js
+@@ -1,1 +1,2 @@
++// Modified by the Denon & Marantz AVR Control fork: direct discovery to a pinned server.
+ /*
+@@ -104,1 +105,8 @@ Sood.prototype.query = function(msg) {
++    // A pinned Core can answer directly when Docker cannot receive LAN multicast.
++    const pinned = typeof process !== 'undefined' && process.env && process.env.ROON_CORE_IP;
++    if (pinned && require('net').isIPv4(pinned) && this._unicast.send_sock) {
++        this._unicast.send_sock.send(buf, 0, pos, SOOD_PORT, pinned);
++        return;
++    }
++
+     for (var ip in this._multicast) {
 diff --git a/node_modules/node-roon-api/moo.js b/node_modules/node-roon-api/moo.js
 index 13d65e6..9eb6fce 100644
 --- a/node_modules/node-roon-api/moo.js
 +++ b/node_modules/node-roon-api/moo.js
-@@ -96,7 +96,7 @@ Moo.prototype.parse = function(buf) {
+@@ -1,1 +1,2 @@
++// Modified by the Denon & Marantz AVR Control fork: add parser diagnostics.
+ /*
+@@ -96,7 +97,7 @@ Moo.prototype.parse = function(buf) {
      }
  
      if (buf.length == 0) {
@@ -33,7 +54,7 @@ index 13d65e6..9eb6fce 100644
          return undefined;
      }
  
-@@ -108,30 +108,30 @@ Moo.prototype.parse = function(buf) {
+@@ -108,30 +109,30 @@ Moo.prototype.parse = function(buf) {
                  if (s == e) { // is blank line? blank line is end of headers
                      // end of MOO header
                      if (msg.request_id === undefined) {
@@ -69,7 +90,7 @@ index 13d65e6..9eb6fce 100644
                                      return undefined;
                                  }
                              } else {
-@@ -154,7 +154,7 @@ Moo.prototype.parse = function(buf) {
+@@ -154,7 +155,7 @@ Moo.prototype.parse = function(buf) {
                          else
                              msg.headers[matches[1]] = matches[2];
                      } else {
@@ -78,7 +99,7 @@ index 13d65e6..9eb6fce 100644
                          return undefined;
                      }
                  }
-@@ -170,7 +170,7 @@ Moo.prototype.parse = function(buf) {
+@@ -170,7 +171,7 @@ Moo.prototype.parse = function(buf) {
                              msg.service = matches[1];
                              msg.name = matches[2];
                          } else {
@@ -87,7 +108,7 @@ index 13d65e6..9eb6fce 100644
                              return undefined;
                          }
                      } else {
-@@ -178,7 +178,7 @@ Moo.prototype.parse = function(buf) {
+@@ -178,7 +179,7 @@ Moo.prototype.parse = function(buf) {
                      }
                      state = 'header';
                  } else {
@@ -96,7 +117,7 @@ index 13d65e6..9eb6fce 100644
                      return undefined;
                  }
              }
-@@ -186,7 +186,7 @@ Moo.prototype.parse = function(buf) {
+@@ -186,7 +187,7 @@ Moo.prototype.parse = function(buf) {
          }
          e++;
      }
@@ -109,7 +130,10 @@ diff --git a/node_modules/node-roon-api/transport-websocket.js b/node_modules/no
 index e46b0eb..08725e5 100644
 --- a/node_modules/node-roon-api/transport-websocket.js
 +++ b/node_modules/node-roon-api/transport-websocket.js
-@@ -34,7 +34,16 @@ function Transport(ip, port, logger) {
+@@ -1,1 +1,2 @@
++// Modified by the Denon & Marantz AVR Control fork: handle empty frames and reconnects.
+ "use strict";
+@@ -34,7 +35,16 @@ function Transport(ip, port, logger) {
          this.onopen();
      };
  
@@ -127,7 +151,7 @@ index e46b0eb..08725e5 100644
          this.is_alive = false;
          clearInterval(this.interval);
          this.interval = null;
-@@ -49,8 +58,28 @@ function Transport(ip, port, logger) {
+@@ -49,8 +59,28 @@ function Transport(ip, port, logger) {
          if (!this.moo) {
              return;
          }
@@ -156,7 +180,7 @@ index e46b0eb..08725e5 100644
              this.close();
              return;
          }
-@@ -73,7 +102,11 @@ Transport.prototype.close = function() {
+@@ -73,7 +103,11 @@ Transport.prototype.close = function() {
          this.ws = undefined;
      }
  
