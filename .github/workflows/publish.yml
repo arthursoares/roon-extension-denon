@@ -1,0 +1,130 @@
+name: Publish release images to GHCR
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (e.g. v2026.12.21)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  verify:
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.source.outputs.revision }}
+      version: ${{ steps.source.outputs.version }}
+    steps:
+      - name: Require a published stable release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" |
+            jq -e --arg tag "$TAG" '.tag_name == $tag and (.draft or .prerelease | not)'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve release source
+        id: source
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          # Do not rebuild pre-migration images with the new release pipeline.
+          git merge-base --is-ancestor f664a1bfdc402e64de5d60d04b9ad1353d83d82e HEAD
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: bash scripts/test-docker.sh
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    # Serialize the latest-release check and promotion across all versions.
+    concurrency:
+      group: ghcr-publish
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REVISION: ${{ needs.verify.outputs.revision }}
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Reuse an existing version on retries
+        id: existing
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' > "$RUNNER_TEMP/index.json" 2>"$RUNNER_TEMP/inspect.err"; then
+            digest=$(jq -er .digest "$RUNNER_TEMP/index.json")
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          elif ! grep -qiE 'not found|manifest unknown' "$RUNNER_TEMP/inspect.err"; then
+            cat "$RUNNER_TEMP/inspect.err" >&2
+            exit 1
+          fi
+      - name: Publish the versioned multi-platform image
+        if: steps.existing.outputs.digest == ''
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.REVISION }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+      - name: Check both images and promote only GitHub's latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.existing.outputs.digest || steps.build.outputs.digest }}
+        shell: bash
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          ref="$IMAGE@$DIGEST"
+          docker buildx imagetools inspect "$ref" --format '{{json .Image}}' |
+            jq -e --arg sha "$REVISION" --arg version "$VERSION" '
+              [.["linux/amd64"], .["linux/arm64"]] |
+              all(.[]; .config.Labels["org.opencontainers.image.revision"] == $sha and
+                       .config.Labels["org.opencontainers.image.version"] == $version)'
+          for arch in amd64 arm64; do
+            docker run --rm --pull always --platform "linux/$arch" --network none "$ref" --demo
+          done
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$TAG" == "$latest" ]]; then
+            docker buildx imagetools create --tag "$IMAGE:latest" "$ref"
+            docker buildx imagetools inspect "$IMAGE:latest" --format '{{json .Manifest}}' |
+              jq -e --arg digest "$DIGEST" '.digest == $digest'
+          fi

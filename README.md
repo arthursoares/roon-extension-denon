@@ -93,9 +93,17 @@ volume knob. Profiles apply on activation, not on reconnection.
 
 ## Docker
 
-`docker compose up --build -d` builds from this checkout and starts **live mode**.
-The [Docker guide](DOCKER.md) covers migration, persistent state and diagnostics.
-Running the image without Compose defaults to the demo.
+Pull the prebuilt Linux `amd64` or `arm64` image from GHCR:
+
+```sh
+docker pull ghcr.io/arthursoares/roon-extension-denon:2026.12.21
+```
+
+`latest` tracks the latest stable release. **Do not auto-update a legacy
+installation.** Pin `2026.12.4` until you [migrate](#migrate-from-denonmarantz-avr).
+The new image runs the demo by default. For live operation, pass `--live`
+and persist `/app/data`. See the [Docker guide](DOCKER.md) for registry
+and source-based installations.
 
 ## Verification
 
