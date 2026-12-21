@@ -20,4 +20,3 @@ RUN mkdir -p /app/data/denon-marantz && chown -R node:node /app/data
 USER node
 HEALTHCHECK --interval=20s --timeout=5s --retries=3 CMD ["node","dist/main.js","--status"]
 ENTRYPOINT ["node","dist/main.js"]
-CMD ["--demo"]

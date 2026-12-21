@@ -13,6 +13,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:coverage
-      - run: npm start
+      - run: npm start -- --demo
+        timeout-minutes: 1
       - run: npm run soak -- 25
       - run: bash scripts/test-docker.sh

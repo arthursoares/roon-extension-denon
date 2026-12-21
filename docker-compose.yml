@@ -3,7 +3,6 @@ name: roon-extension-denon-marantz
 services:
   avr:
     build: .
-    command: ["--live"]
     network_mode: host
     environment:
       ROON_CORE_IP: ${ROON_CORE_IP:-}

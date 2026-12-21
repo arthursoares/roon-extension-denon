@@ -5,8 +5,12 @@ Use a host that can reach both your AVR and Roon Server. Choose either the
 prebuilt image or Docker Compose from source. Don't run both instances.
 
 **Upgrading from the old extension?** Pin `ghcr.io/arthursoares/roon-extension-denon:2026.12.4`
-until you [migrate](#migrate). The new extension has a separate Roon identity,
-a different data path, and requires `--live` for live operation.
+until you [migrate](#migrate). The new extension has a separate Roon identity
+and a different data path.
+
+Starting with `2026.12.22`, images start live without a `command` override.
+Pass `--demo` to run the offline simulator and exit. Existing stacks can keep
+`command: ["--live"]` for compatibility. It is required on `2026.12.21`.
 
 ## Prebuilt images
 
@@ -15,7 +19,7 @@ platform automatically. Use a versioned tag for repeatable deployments or
 `latest` for the latest stable release.
 
 ```sh
-image=ghcr.io/arthursoares/roon-extension-denon:2026.12.21
+image=ghcr.io/arthursoares/roon-extension-denon:2026.12.22
 docker pull "$image"
 docker run --rm --network none "$image" --demo
 ```
@@ -25,7 +29,7 @@ For a new installation, or after importing settings, start the live service:
 ```sh
 docker run -d --name roon-avr --network host --restart unless-stopped \
   -v roon-extension-denon-marantz_state:/app/data \
-  "$image" --live
+  "$image"
 ```
 
 After startup, check `docker exec roon-avr node dist/main.js --status`.

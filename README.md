@@ -20,12 +20,12 @@ From a checkout with Node.js 24 and npm:
 
 ```sh
 npm ci && npm run build
-npm start
+npm start -- --demo
 ```
 
-By default a loopback receiver wakes up, switches inputs, changes volume, mutes
-and goes to standby. The demo exits without starting Roon discovery or reading
-your pairing data.
+`--demo` runs the offline simulator and exits without starting Roon discovery
+or reading your pairing data. Without arguments, `npm start` starts the live
+extension. `--live` still works for existing scripts.
 
 ## Migrate from Denon/Marantz AVR
 
@@ -46,7 +46,7 @@ against the same receiver. Some models allow only one Telnet connection.
 
 ## Connect to Roon
 
-1. Run `npm start -- --live` or [start Docker Compose](DOCKER.md).
+1. Run `npm start` or [start Docker Compose](DOCKER.md).
 2. In **Settings → Extensions**, enable **Denon & Marantz AVR Control**
    (publisher **Arthur Soares**). Open the extension settings, enter your
    receiver's hostname or IP address, choose a transport and zone, and save.
@@ -96,14 +96,14 @@ volume knob. Profiles apply on activation, not on reconnection.
 Pull the prebuilt Linux `amd64` or `arm64` image from GHCR:
 
 ```sh
-docker pull ghcr.io/arthursoares/roon-extension-denon:2026.12.21
+docker pull ghcr.io/arthursoares/roon-extension-denon:2026.12.22
 ```
 
 `latest` tracks the latest stable release. **Do not auto-update a legacy
 installation.** Pin `2026.12.4` until you [migrate](#migrate-from-denonmarantz-avr).
-The new image runs the demo by default. For live operation, pass `--live`
-and persist `/app/data`. See the [Docker guide](DOCKER.md) for registry
-and source-based installations.
+Starting with `2026.12.22`, Docker starts live without a command override.
+The `2026.12.21` image still requires `--live`. Persist `/app/data` in either case.
+See the [Docker guide](DOCKER.md) for installation and migration.
 
 ## Verification
 

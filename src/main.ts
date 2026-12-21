@@ -54,7 +54,7 @@ async function main(args: string[]) {
     const storage = new Storage(resolve(process.env.ROON_AVR_DATA || "data/denon-marantz"));
     if (args.length === 2 && args[0] === "--import") return storage.import(args[1]);
     if (args.length > 1) throw new Error("Unexpected arguments");
-    switch (args[0] ?? "--demo") {
+    switch (args[0] ?? "--live") {
         case "--demo": return console.log(JSON.stringify(await demo()));
         case "--discover": return console.log(JSON.stringify(await discover()));
         case "--status": return console.log(JSON.stringify(storage.status()));
@@ -74,7 +74,7 @@ async function main(args: string[]) {
             }
             return;
         }
-        default: throw new Error("Usage: --demo | --live | --discover | --import FILE | --status");
+        default: throw new Error("Usage: [--live | --demo | --discover | --import FILE | --status] (default: --live)");
     }
 }
 
